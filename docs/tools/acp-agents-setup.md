@@ -159,6 +159,13 @@ host and run `vibe` as the Gateway user to complete setup. Make sure the Gateway
 can find `vibe-acp` on its `PATH`. In **Settings → Models → Installed agents**,
 select **Check again**, then choose an `acp-vibe/<model-id>` entry in chat.
 
+For a standard `mistral/<model-id>` that Vibe also advertises, set
+`agents.defaults.models["mistral/<model-id>"].agentRuntime.id` to `"acp-vibe"`
+to use Vibe by default for that model. To keep the OpenClaw runtime as the
+default and offer Vibe in the picker instead, add `"acp-vibe"` to the model’s
+`pickerRuntimes`. Installing Vibe does not change standard Mistral routes.
+Use the standalone `acp-vibe/<model-id>` route for models only Vibe advertises.
+
 Vibe manages its own credentials, tools, and model menu. Configuring the
 direct Mistral provider in OpenClaw does not sign you in to Vibe. Review
 Vibe's local shell, file, web, and subagent permissions before use.

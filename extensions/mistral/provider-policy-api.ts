@@ -1,3 +1,7 @@
+import type {
+  ProviderModelRouteResolution,
+  ProviderResolveModelRoutesContext,
+} from "openclaw/plugin-sdk/provider-model-types";
 import manifest from "./openclaw.plugin.json" with { type: "json" };
 
 export const MISTRAL_SMALL_LATEST_ID = "mistral-small-latest";
@@ -20,4 +24,37 @@ export function resolveMistralReasoningEffortMap(
   modelId: string | undefined,
 ): Record<string, string> | undefined {
   return modelId === undefined ? undefined : REASONING_EFFORT_MAPS.get(modelId);
+}
+
+export function resolveModelRoutes(
+  context: ProviderResolveModelRoutesContext,
+): ProviderModelRouteResolution | null {
+  const { baseUrl, api } = manifest.modelCatalog.providers.mistral;
+  if (
+    context.provider !== "mistral" ||
+    context.capability ||
+    context.routeIntent?.runtimeId === "acp-vibe" ||
+    context.requestTransportOverrides === "present" ||
+    [context.configuredModel, context.configuredProvider, ...(context.observedRoutes ?? [])].some(
+      (route) =>
+        (route?.api != null && route.api !== api) ||
+        (route?.baseUrl != null &&
+          (typeof route.baseUrl !== "string" ||
+            route.baseUrl.trim().replace(/\/+$/, "") !== baseUrl)),
+    )
+  ) {
+    return null;
+  }
+  return {
+    kind: "routes",
+    routes: [
+      {
+        api,
+        baseUrl,
+        authRequirement: "api-key",
+        requestTransportOverrides: "none",
+        runtimePolicy: { compatibleIds: ["openclaw", "acp-vibe"] },
+      },
+    ],
+  };
 }

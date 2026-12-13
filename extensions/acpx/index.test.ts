@@ -275,6 +275,39 @@ describe("acpx plugin", () => {
         },
       }).supported,
     ).toBe(true);
+    const vibe = getHarness("vibe");
+    const shared = {
+      provider: "mistral",
+      requestedRuntime: "acp-vibe",
+      modelProvider: {
+        endpointOverrides: "none",
+        runtimePolicy: { compatibleIds: ["openclaw", "acp-vibe"] },
+      },
+    } as const;
+    expect(vibe.supports(shared).supported).toBe(true);
+    expect(
+      vibe.supports({
+        ...shared,
+        modelProvider: {
+          preparedAuth: { source: "harness" },
+          endpointOverrides: "none",
+          requestTransportOverrides: "none",
+        },
+      }).supported,
+    ).toBe(true);
+    expect(
+      vibe.supports({
+        ...shared,
+        modelProvider: { endpointOverrides: "none", baseUrl: "https://proxy.example/v1" },
+      }).supported,
+    ).toBe(false);
+    expect(vibe.supports({ ...shared, requestedRuntime: "auto" }).supported).toBe(false);
+    expect(
+      vibe.supports({
+        ...shared,
+        modelProvider: { ...shared.modelProvider, endpointOverrides: "present" },
+      }).supported,
+    ).toBe(false);
     const missing = getHarness("kilocode");
     await expect(missing.loadModelCatalog(catalogInput(undefined, config))).resolves.toEqual({
       entries: [],
@@ -383,10 +416,18 @@ export { sendReceipt };`,
         }),
       });
       const harness = getHarness(agent);
-      const catalog = harness.loadModelCatalog(catalogInput(directory)).then(
-        (models) => ({ models, error: undefined }),
-        (error: unknown) => ({ models: undefined, error }),
-      );
+      const catalog = harness
+        .loadModelCatalog({
+          ...catalogInput(directory),
+          configuredModelRefs: [
+            { provider: "mistral", model: "selected" },
+            { provider: "mistral", model: "unsupported" },
+          ],
+        })
+        .then(
+          (models) => ({ models, error: undefined }),
+          (error: unknown) => ({ models: undefined, error }),
+        );
       try {
         const entered = path.join(peerDirectory, "session-new-entered");
         // The peer records entry before replying; its receipt uses a separate pipe.
@@ -420,8 +461,24 @@ export { sendReceipt };`,
                 reasoning: true,
                 compat: { thinkingLevels: ["low", "high"], defaultThinkingLevel: "high" },
               },
+              ...(agent === "vibe"
+                ? [
+                    {
+                      provider: "mistral",
+                      id: "selected",
+                      name: "Selected",
+                      nativeRuntime: provider,
+                      input,
+                      reasoning: true,
+                      compat: { thinkingLevels: ["low", "high"], defaultThinkingLevel: "high" },
+                    },
+                  ]
+                : []),
             ],
-            outcomes: [{ provider, status: "ready" }],
+            outcomes: [
+              { provider, status: "ready" },
+              ...(agent === "vibe" ? [{ provider: "mistral", status: "ready" }] : []),
+            ],
           });
         }
         const sessionId = await fs.readFile(entered, "utf8");

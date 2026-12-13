@@ -160,6 +160,9 @@ export async function prepareEmbeddedRunAuthPlan(params: {
       harnessId: harness.id,
       harnessRuntime: harness.id,
       harnessAuthBootstrap: harness.authBootstrap,
+      ...(params.nativeModelOwned && harness.authBootstrap === "harness"
+        ? { routeIntent: { runtimeId: harness.id, source: "explicit" as const } }
+        : {}),
       allowHarnessAuthProfileForwarding: true,
       allowTransientCooldownProbe: runParams.allowTransientCooldownProbe === true,
       resolveProviderPreferredProfileId: (context) =>

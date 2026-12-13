@@ -24,6 +24,7 @@ import {
   resolveAgentWorkspaceDir,
 } from "./agent-scope.js";
 import { DEFAULT_PROVIDER } from "./defaults.js";
+import { resolveAgentHarnessAutoSelectionHint } from "./harness/auto-selection.js";
 import { resolveAgentHarnessPolicy } from "./harness/policy.js";
 import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
 import { supportsExplicitNoAuthApi } from "./model-auth-markers.js";
@@ -90,13 +91,25 @@ export function createModelCatalogView(params: {
   cfg: OpenClawConfig;
   catalog: ModelCatalogEntry[];
   routeVariants?: readonly ModelCatalogEntry[];
+  pluginRegistry?: Pick<PluginRegistry, "agentHarnesses"> | null;
   keyOf?: ReturnType<typeof createModelCatalogIdentityKeyResolver>;
 }) {
   const keyOf = params.keyOf ?? createModelCatalogIdentityKeyResolver();
   const variantsByKey = groupRecords(params.routeVariants ?? params.catalog, keyOf);
+  const harnesses = indexFirstByKey(
+    params.pluginRegistry?.agentHarnesses ?? [],
+    ({ harness }) => harness.id,
+  );
   // Identity lookups use the same captured policy as this view's physical index.
   const variantsOf = (entry: Pick<ModelCatalogEntry, "provider" | "id">, key = keyOf(entry)) =>
     variantsByKey.get(key);
+  const isExplicitOnlyForProvider = (runtimeId: string, provider: string) => {
+    const registration = harnesses.get(runtimeId);
+    return (
+      registration &&
+      resolveAgentHarnessAutoSelectionHint({ harness: registration.harness, provider })
+    );
+  };
   const resolveOverrides = createConfiguredModelCatalogOverridesResolver({
     cfg: params.cfg,
   });
@@ -148,7 +161,9 @@ export function createModelCatalogView(params: {
       // and credentials still take precedence in evaluateNative below.
       const runtimes = new Set(
         variantsOf(entry)?.flatMap((variant) =>
-          variant.nativeRuntime ? [variant.nativeRuntime] : [],
+          variant.nativeRuntime && !isExplicitOnlyForProvider(variant.nativeRuntime, entry.provider)
+            ? [variant.nativeRuntime]
+            : [],
         ),
       );
       return runtimes.size === 1 ? runtimes.values().next().value : undefined;
@@ -182,10 +197,12 @@ export function createModelCatalogView(params: {
 export function createModelCatalogSnapshotView(
   cfg: OpenClawConfig,
   snapshot: ModelCatalogSnapshot,
+  pluginRegistry?: Pick<PluginRegistry, "agentHarnesses">,
 ) {
   return createModelCatalogView({
     cfg,
     catalog: snapshot.entries,
+    pluginRegistry,
     routeVariants: snapshot.routeVariants.length > 0 ? snapshot.routeVariants : snapshot.entries,
   });
 }
@@ -266,6 +283,8 @@ export function prepareModelCatalogView(params: {
   const routes = createModelCatalogView({
     cfg: params.cfg,
     catalog,
+    pluginRegistry:
+      params.pluginRegistry ?? (params.observationConfig ? undefined : getActivePluginRegistry()),
     routeVariants: params.snapshot.routeVariants,
   });
   const runtimePolicies = new WeakMap<
