@@ -281,6 +281,7 @@ export function buildOpenAICompletionsRequest(
   };
   const convertedMessages = convertMessages(providerModel, context, compat, {
     cacheOptOutIndexes,
+    replayMistralThinking: endpointClass === "mistral-public",
     supportsTools,
     strictMessageKeys: managedCompat?.strictMessageKeys,
     // Deferred tools stay callable without a declaration; only unavailable history becomes text.
