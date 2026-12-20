@@ -71,6 +71,7 @@ type VibeToolCall = { callId: string; name: string; input: unknown; toolCallId: 
 type VibeToolResult = { output: string } | { error: { message: string } };
 
 export type VibeToolSurface = {
+  nativeSearch: boolean;
   definitions: VibeClientTool[];
   execute: (call: VibeToolCall) => Promise<VibeToolResult>;
   delivery: ToolDelivery;
@@ -110,6 +111,19 @@ export async function buildVibeToolSurface(
     params.disableMessageTool !== true &&
     (params.forceMessageTool === true || params.sourceReplyDeliveryMode === "message_tool_only");
   const runContext = buildEmbeddedAttemptToolRunContext({ ...params, forceMessageTool });
+  const search = params.config?.tools?.web?.search;
+  const policy = params.preparedWebSearchPolicy;
+  const searchAllowed =
+    !params.disableTools &&
+    search?.enabled !== false &&
+    policy?.allowed === true &&
+    (!policy.modelRef ||
+      (policy.modelRef.provider === params.model.provider &&
+        policy.modelRef.model === params.modelId)) &&
+    (!params.toolExecutionAllow || params.toolExecutionAllow.includes("web_search")) &&
+    applyEmbeddedAttemptToolsAllow([{ name: "web_search" }], runContext.runtimeToolAllowlist)
+      .length > 0;
+  const nativeSearch = searchAllowed && !search?.provider?.trim();
   const policySessionKey = params.sandboxSessionKey ?? params.sessionKey;
   const cwd = params.cwd ?? params.workspaceDir;
   const channelId = buildAgentHookContextChannelFields({
@@ -196,7 +210,8 @@ export async function buildVibeToolSurface(
   const tools = applyEmbeddedAttemptToolsAllow(
     constructed.filter(
       (tool) =>
-        (managed || (tool.name !== "web_search" && tool.name !== "image_generate")) &&
+        (tool.name !== "web_search" || (searchAllowed && !nativeSearch)) &&
+        (managed || tool.name !== "image_generate") &&
         tool.name !== "sessions_yield",
     ),
     runContext.runtimeToolAllowlist,
@@ -580,6 +595,7 @@ export async function buildVibeToolSurface(
   };
 
   return {
+    nativeSearch,
     definitions,
     execute: schedule,
     delivery,
