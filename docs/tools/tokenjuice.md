@@ -13,9 +13,10 @@ tool results after the command has already run.
 It changes the returned `tool_result`, not the command itself. Tokenjuice does
 not rewrite shell input, rerun commands, or change exit codes.
 
-Today this applies to OpenClaw embedded runs and OpenClaw dynamic tools in the Codex
-app-server harness. Native codex-rs shell (`bash`/`exec`) results returned to the
-model are not compacted. Native `PostToolUse` events can run the middleware for
+Tokenjuice compacts eligible OpenClaw shell results in embedded runs and the
+Codex and [Vibe](/plugins/vibe) harnesses. Vibe uses OpenClaw’s `exec` by
+default. Vibe’s opt-in native shell output and native Codex shell results
+are not compacted. Native `PostToolUse` events can run the middleware for
 observers, but Codex does not accept a replacement tool response.
 
 ## Enable the plugin
