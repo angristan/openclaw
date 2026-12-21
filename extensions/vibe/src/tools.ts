@@ -92,7 +92,7 @@ function serializeOutput(content: readonly unknown[], withText = true): string {
         ? withText
           ? block.text
           : ""
-        : "[Image result omitted from Vibe tool output]",
+        : "[Vibe cannot receive images through tool results. Ask the user to attach the image directly to the chat.]",
     )
     .join("\n");
 }
@@ -129,6 +129,12 @@ export async function buildVibeToolSurface(
   assertCurrent: () => void,
   registerCleanup: (cleanup: (reason: string) => Promise<void>) => void,
   managed: boolean,
+  onYield: (
+    message: string,
+    acknowledgment?: string,
+    messageWaitRegistered?: boolean,
+    options?: { execWakeArmed?: true },
+  ) => void,
 ): Promise<VibeToolSurface> {
   const agentId = params.agentId;
   if (!agentId) {
@@ -223,7 +229,8 @@ export async function buildVibeToolSurface(
           modelApi: params.model.api,
           modelCompat: params.model.compat,
           modelContextWindowTokens: params.contextTokenBudget ?? params.model.contextWindow,
-          modelHasVision: false,
+          modelHasVision: params.model.input.includes("image"),
+          onYield,
           includeToolSearchControls: false,
           toolConstructionPlan: {
             includeBaseCodingTools: managed,
@@ -240,8 +247,7 @@ export async function buildVibeToolSurface(
     constructed.filter(
       (tool) =>
         (tool.name !== "web_search" || (searchAllowed && !nativeSearch)) &&
-        (managed || tool.name !== "image_generate") &&
-        tool.name !== "sessions_yield",
+        (managed || tool.name !== "image_generate"),
     ),
     runContext.runtimeToolAllowlist,
     { toolMeta: getPluginToolMeta },
@@ -398,7 +404,8 @@ export async function buildVibeToolSurface(
   const pendingCalls = new Set<Promise<void>>();
   const schedule = (call: VibeToolCall) => {
     const name = stripPrefix(call.name);
-    const sequential = toolMap.get(name)?.tool.executionMode === "sequential";
+    const sequential =
+      name === "sessions_yield" || toolMap.get(name)?.tool.executionMode === "sequential";
     const ready = sequential ? Promise.all(pendingCalls) : sequentialBarrier;
     const run = ready.then(() => runInAttemptContext(() => execute(call)));
     const settled = run.then(
